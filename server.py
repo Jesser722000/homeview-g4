@@ -1788,9 +1788,17 @@ def dirty_rects(prev, new):
             return None
         d = ImageChops.difference(a, b).convert('L').point(lambda v: 255 if v > 12 else 0)
         B = 32; cols, rows = a.size[0] // B, a.size[1] // B
-        cells = {(c, r) for r in range(rows) for c in range(cols) if d.crop((c * B, r * B, c * B + B, r * B + B)).getbbox()}
-        if len(cells) > 0.5 * cols * rows:
-            return None
+        # Each projected column is nonzero if any pixel in this 32px strip
+        # changed. Checking columns in groups preserves even one-pixel changes.
+        cells = set()
+        for r in range(rows):
+            strip = d.crop((0, r * B, cols * B, (r + 1) * B))
+            columns, _ = strip.getprojection()
+            for c in range(cols):
+                if any(columns[c * B:(c + 1) * B]):
+                    cells.add((c, r))
+            if len(cells) > 0.5 * cols * rows:
+                return None
         rects, left = [], set(cells)
         while left:
             stack = [left.pop()]; group = []
