@@ -983,7 +983,7 @@ def overlay_loop():
     from PIL import Image
     OV_DIR.mkdir(parents=True, exist_ok=True)
     base_at, base, versions, last_json = None, None, {}, ''
-    made = {}          # sid -> (key, img, rect): reuse a pop-up until its content, background or anything under it changes
+    made = {}          # sid -> (key, img, rect, version): reuse a pop-up until its content, background or anything under it changes
     big = {'key': None, 'face': None, 'since': 0, 'done': set()}      # the full-screen timer, and timers already shrunk
     while True:
         try:
@@ -1076,7 +1076,7 @@ def overlay_loop():
                     key = chain + ((sid, repr(args)),)
                     hit = made.get(sid)
                     if hit and hit[0] == key:
-                        img, (x, yy, w, h) = hit[1], hit[2]
+                        _, img, (x, yy, w, h), v = hit
                     else:
                         if work is None:          # build the stacked background only when something must be redrawn
                             work = base.copy()
@@ -1084,12 +1084,15 @@ def overlay_loop():
                                 if psid == sid: break
                                 pimg, prect = made[psid][1], made[psid][2]; work.paste(pimg, (prect[0], prect[1]))
                         img, (x, yy, w, h) = fn(work, *args)
-                        made[sid] = (key, img, (x, yy, w, h))
+                        # A hit reuses both the pixels and their placement. Keep the
+                        # wire version with the image, separate from successful writes.
+                        fingerprint = hashlib.md5(img.tobytes())
+                        fingerprint.update(bytes(str((x, yy, w, h)), 'ascii'))
+                        v = fingerprint.hexdigest()[:10]
+                        made[sid] = (key, img, (x, yy, w, h), v)
                     if work is not None:
                         work.paste(img, (x, yy))
                     chain = key
-                    data = img.tobytes()
-                    v = hashlib.md5(data + bytes(str((x, yy, w, h)), 'ascii')).hexdigest()[:10]
                     if versions.get(sid) != v:
                         tmp = OV_DIR / (sid + '.tmp.png'); img.save(tmp, 'PNG', optimize=False); os.replace(tmp, OV_DIR / (sid + '.png'))
                         versions[sid] = v
