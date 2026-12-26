@@ -105,12 +105,27 @@ public class HVViewer extends Frame {
     }
 
     static byte[] read(String url) throws IOException {
-        InputStream in = new URL(url).openStream();
-        ByteArrayOutputStream out = new ByteArrayOutputStream(200000);
-        byte[] b = new byte[16384]; int n;
-        while ((n = in.read(b)) > 0) out.write(b, 0, n);
-        in.close();
-        return out.toByteArray();
+        return readResponse(new URL(url).openConnection());
+    }
+
+    static byte[] readResponse(URLConnection connection) throws IOException {
+        InputStream in = connection.getInputStream();
+        try {
+            // The relay sends a length even for tiny status polls. Read straight into
+            // the result, but do not reserve a huge array based on a header alone.
+            int length = connection.getContentLength();
+            if (length >= 0 && length <= 1024 * 1024) {
+                byte[] body = new byte[length];
+                new DataInputStream(in).readFully(body);
+                return body;
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[16384]; int n;
+            while ((n = in.read(b)) != -1) out.write(b, 0, n);
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
     }
 
     static String field(String json, String key) {
